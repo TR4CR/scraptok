@@ -10,10 +10,13 @@ Fetch the profile and public videos of a TikTok account as JSON.
 pip install -r requirements.txt
 ```
 
-Fetching videos also needs Playwright and Chrome:
+This is enough for `--no-videos` (profile and stats only).
+
+**Optional: Playwright, to fetch videos.** It is not in `requirements.txt`, but the default mode (with videos) uses it: TikTok's video API needs signatures that only a real browser can compute, so the script opens Chrome in the background. Without it, use `--no-videos`.
 
 ```
 pip install playwright
+playwright install chrome   # only if Google Chrome is not already installed
 ```
 
 ## Usage
