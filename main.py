@@ -4,6 +4,7 @@ Usage:
     python main.py arnauv.fr
     python main.py https://www.tiktok.com/@arnauv.fr --max 50 -o out.json
     python main.py arnauv.fr --raw          # include the raw API object for each video
+    python main.py -f accounts.txt --no-videos   # several accounts, separated by commas
 
 How it works:
   1. Profile + stats: profile HTML page fetched with curl_cffi (no signature needed).
@@ -210,18 +211,18 @@ def fetch_videos(username: str, max_videos: int | None, expected: int | None,
 
 
 # --------------------------------------------------------------------------- CLI
-def main() -> int:
-    ap = argparse.ArgumentParser(description="Scrape a public TikTok profile and output JSON.")
-    ap.add_argument("user", help="username (with or without @) or profile URL")
-    ap.add_argument("--max", type=int, default=None, help="max number of videos (default: all)")
-    ap.add_argument("--no-videos", action="store_true", help="profile only (fast, no browser)")
-    ap.add_argument("--raw", action="store_true", help="include the raw API object for each video")
-    ap.add_argument("--timeout", type=int, default=15, help="seconds without a new page before stopping")
-    ap.add_argument("--attempts", type=int, default=4, help="max browser sessions if TikTok refuses")
-    ap.add_argument("-o", "--output", help="output file (default: stdout)")
-    a = ap.parse_args()
+ACCOUNT_DELAY_S = 5  # pause between accounts to limit anti-bot flags
 
-    username = parse_username(a.user)
+
+def read_accounts(path: str) -> list[str]:
+    """Read a txt file of accounts separated by commas (newlines also accepted)."""
+    with open(path, encoding="utf-8") as f:
+        raw = f.read().replace("\n", ",").split(",")
+    accounts = [parse_username(x.strip()) for x in raw if x.strip()]
+    return list(dict.fromkeys(accounts))  # dedupe, keep order
+
+
+def scrape_account(username: str, a: argparse.Namespace) -> dict:
     result: dict = {"scrapedAt": datetime.now(timezone.utc).isoformat(), "username": username}
     try:
         log(f"[*] profile @{username}")
@@ -245,8 +246,42 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         result["error"] = f"{type(e).__name__}: {e}"
         log(f"[x] {result['error']}")
+    return result
 
-    out = json.dumps(result, ensure_ascii=False, indent=2)
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Scrape public TikTok profiles and output JSON.")
+    ap.add_argument("user", nargs="?", help="username (with or without @) or profile URL")
+    ap.add_argument("-f", "--file", help="txt file with several accounts separated by commas")
+    ap.add_argument("--max", type=int, default=None, help="max number of videos (default: all)")
+    ap.add_argument("--no-videos", action="store_true", help="profile only (fast, no browser)")
+    ap.add_argument("--raw", action="store_true", help="include the raw API object for each video")
+    ap.add_argument("--timeout", type=int, default=15, help="seconds without a new page before stopping")
+    ap.add_argument("--attempts", type=int, default=4, help="max browser sessions if TikTok refuses")
+    ap.add_argument("-o", "--output", help="output file (default: stdout)")
+    a = ap.parse_args()
+
+    if bool(a.user) == bool(a.file):
+        ap.error("give either a user or --file")
+    if a.file:
+        try:
+            accounts = read_accounts(a.file)
+        except OSError as e:
+            ap.error(f"cannot read {a.file}: {e}")
+        if not accounts:
+            ap.error(f"no account found in {a.file}")
+    else:
+        accounts = [parse_username(a.user)]
+
+    results = []
+    for i, username in enumerate(accounts):
+        if i:
+            time.sleep(ACCOUNT_DELAY_S)
+        results.append(scrape_account(username, a))
+
+    # Single user: one object (unchanged format). --file: a list of objects.
+    data = results if a.file else results[0]
+    out = json.dumps(data, ensure_ascii=False, indent=2)
     if a.output:
         with open(a.output, "w", encoding="utf-8") as f:
             f.write(out)
@@ -254,7 +289,7 @@ def main() -> int:
     else:
         sys.stdout.reconfigure(encoding="utf-8")
         print(out)
-    return 1 if "error" in result else 0
+    return 1 if any("error" in r for r in results) else 0
 
 
 if __name__ == "__main__":

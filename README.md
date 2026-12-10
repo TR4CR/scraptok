@@ -23,11 +23,13 @@ playwright install chrome   # only if Google Chrome is not already installed
 
 ```
 python main.py <user> [options]
+python main.py -f accounts.txt [options]
 ```
 
 | Option | Description |
 |---|---|
 | `user` | username (with or without @) or profile URL |
+| `-f, --file FILE` | txt file with several accounts separated by commas; outputs a JSON list |
 | `--max N` | max number of videos (default: all) |
 | `--no-videos` | profile only (fast, no browser) |
 | `--raw` | include the raw API object for each video |
@@ -40,6 +42,13 @@ Examples:
 ```
 python main.py arnauv.fr --no-videos
 python main.py arnauv.fr --max 20 -o out.json
+python main.py -f accounts.txt --no-videos -o out.json
+```
+
+`accounts.txt`:
+
+```
+arnauv.fr, @tiktok, https://www.tiktok.com/@another.account
 ```
 
 ## Avoid getting flagged
